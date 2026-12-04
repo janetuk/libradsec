@@ -334,20 +334,14 @@ X509 *verifytlscert(SSL *ssl) {
 }
 
 int subjectaltnameaddr(X509 *cert, int family, const struct in6_addr *addr) {
-    int loc, i, l, n, r = 0;
-    char *v;
-    X509_EXTENSION *ex;
-    STACK_OF(GENERAL_NAME) *alt;
+    int loc = -1, i, l, n, r = 0;
+    const unsigned char *v;
+    GENERAL_NAMES *alt;
     GENERAL_NAME *gn;
 
     debug(DBG_DBG, "subjectaltnameaddr");
 
-    loc = X509_get_ext_by_NID(cert, NID_subject_alt_name, -1);
-    if (loc < 0)
-	return r;
-
-    ex = X509_get_ext(cert, loc);
-    alt = X509V3_EXT_d2i(ex);
+    alt = X509_get_ext_d2i(cert, NID_subject_alt_name, NULL, &loc);
     if (!alt)
 	return r;
 
@@ -357,10 +351,10 @@ int subjectaltnameaddr(X509 *cert, int family, const struct in6_addr *addr) {
 	if (gn->type != GEN_IPADD)
 	    continue;
 	r = -1;
-	v = (char *)ASN1_STRING_get0_data(gn->d.ia5);
-	l = ASN1_STRING_length(gn->d.ia5);
+	v = ASN1_STRING_get0_data(gn->d.iPAddress);
+	l = ASN1_STRING_length(gn->d.iPAddress);
 	if (((family == AF_INET && l == sizeof(struct in_addr)) || (family == AF_INET6 && l == sizeof(struct in6_addr)))
-	    && !memcmp(v, &addr, l)) {
+	    && !memcmp(v, addr, l)) {
 	    r = 1;
 	    break;
 	}
@@ -370,20 +364,15 @@ int subjectaltnameaddr(X509 *cert, int family, const struct in6_addr *addr) {
 }
 
 int subjectaltnameregexp(X509 *cert, int type, const char *exact,  const regex_t *regex) {
-    int loc, i, l, n, r = 0;
-    char *s, *v;
-    X509_EXTENSION *ex;
-    STACK_OF(GENERAL_NAME) *alt;
+    int loc = -1, i, l, n, r = 0;
+    char *s;
+    const unsigned char *v;
+    GENERAL_NAMES *alt;
     GENERAL_NAME *gn;
 
     debug(DBG_DBG, "subjectaltnameregexp");
 
-    loc = X509_get_ext_by_NID(cert, NID_subject_alt_name, -1);
-    if (loc < 0)
-	return r;
-
-    ex = X509_get_ext(cert, loc);
-    alt = X509V3_EXT_d2i(ex);
+    alt = X509_get_ext_d2i(cert, NID_subject_alt_name, NULL, &loc);
     if (!alt)
 	return r;
 
@@ -393,18 +382,18 @@ int subjectaltnameregexp(X509 *cert, int type, const char *exact,  const regex_t
 	if (gn->type != type)
 	    continue;
 	r = -1;
-	v = (char *)ASN1_STRING_get0_data(gn->d.ia5);
+	v = ASN1_STRING_get0_data(gn->d.ia5);
 	l = ASN1_STRING_length(gn->d.ia5);
-	if (l <= 0)
+	if (l <= 0 || memchr(v, '\0', l))
 	    continue;
 #ifdef DEBUG
 	printfchars(NULL, gn->type == GEN_DNS ? "dns" : "uri", NULL, v, l);
 #endif
 	if (exact) {
-	    if (memcmp(v, exact, l))
+	    if (l != strlen(exact) || memcmp(v, exact, l))
 		continue;
 	} else {
-	    s = stringcopy((char *)v, l);
+	    s = stringcopy((const char *)v, l);
 	    if (!s) {
 		debug(DBG_ERR, "malloc failed");
 		continue;
@@ -424,10 +413,11 @@ int subjectaltnameregexp(X509 *cert, int type, const char *exact,  const regex_t
 
 int cnregexp(X509 *cert, const char *exact, const regex_t *regex) {
     int loc, l;
-    char *v, *s;
-    X509_NAME *nm;
-    X509_NAME_ENTRY *e;
-    ASN1_STRING *t;
+    char *s;
+    const unsigned char *v;
+    const X509_NAME *nm;
+    const X509_NAME_ENTRY *e;
+    const ASN1_STRING *t;
 
     nm = X509_get_subject_name(cert);
     loc = -1;
@@ -437,15 +427,17 @@ int cnregexp(X509 *cert, const char *exact, const regex_t *regex) {
 	    break;
 	e = X509_NAME_get_entry(nm, loc);
 	t = X509_NAME_ENTRY_get_data(e);
-	v = (char *) ASN1_STRING_get0_data(t);
 	l = ASN1_STRING_length(t);
 	if (l < 0)
 	    continue;
+	v = l ? ASN1_STRING_get0_data(t) : (const unsigned char *)"";
+	if (memchr(v, '\0', l))
+	    continue;
 	if (exact) {
-	    if (l == strlen(exact) && !strncasecmp(exact, v, l))
+	    if (l == strlen(exact) && !strncasecmp(exact, (const char *)v, l))
 		return 1;
 	} else {
-	    s = stringcopy((char *)v, l);
+	    s = stringcopy((const char *)v, l);
 	    if (!s) {
 		debug(DBG_ERR, "malloc failed");
 		continue;

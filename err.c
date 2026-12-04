@@ -84,7 +84,7 @@ _err_vcreate (unsigned int code, const char *file, int line, const char *fmt,
 	}
       if (n >= 0 && file)
 	{
-	  char *sep = strrchr (file, '/');
+	  const char *sep = strrchr (file, '/');
 	  if (sep)
 	    file = sep + 1;
 	  snprintf (err->buf + n, sizeof(err->buf) - n, " (%s:%d)", file,

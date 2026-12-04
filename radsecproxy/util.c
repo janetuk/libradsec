@@ -37,13 +37,12 @@ char *stringcopy(const char *s, int len) {
     return r;
 }
 
-void printfchars(char *prefixfmt, char *prefix, char *charfmt, char *chars, int len) {
+void printfchars(char *prefixfmt, char *prefix, char *charfmt, const unsigned char *chars, int len) {
     int i;
-    unsigned char *s = (unsigned char *)chars;
     if (prefix)
         printf(prefixfmt ? prefixfmt : "%s: ", prefix);
     for (i = 0; i < len; i++)
-        printf(charfmt ? charfmt : "%c", s[i]);
+        printf(charfmt ? charfmt : "%c", chars[i]);
     printf("\n");
 }
 
